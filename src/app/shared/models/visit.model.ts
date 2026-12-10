@@ -2,6 +2,7 @@ export interface VisitResponseDto {
   id: string;
   visitedAt: string;
   visitorId: string | null;
+  visitorName: string | null;
   origin: string | null;
   path: string;
   pageTitle: string | null;
@@ -28,6 +29,7 @@ export interface DeviceVisitStat {
 
 export interface RecordVisitDto {
   visitorId: string;
+  visitorName: string;
   path: string;
   origin: string;
   pageTitle: string;
@@ -37,4 +39,8 @@ export interface RecordVisitDto {
   browser: string;
   browserLanguage: string;
   timeZone: string;
+}
+
+export interface UpdateVisitorNameRequest {
+  visitorName: string;
 }

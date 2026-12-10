@@ -291,7 +291,7 @@
               <th class="px-5 py-4">Visit ID</th>
               <th class="px-5 py-4">Visited at</th>
               <th class="px-5 py-4">Page</th>
-              <th class="px-5 py-4">Visitor ID</th>
+              <th class="px-5 py-4">Visitor</th>
               <th class="px-5 py-4">Origin</th>
               <th class="px-5 py-4">Device</th>
               <th class="px-5 py-4">Operating system</th>
@@ -350,14 +350,14 @@
                     </div>
                   </div>
                 </td>
-                <!-- Visitor ID -->
+                <!-- Visitor name (hover shows the visitor ID) -->
                 <td class="px-5 py-4">
                   @if (visit.visitorId) {
                     <span
                       class="rounded-md bg-overlay/10 px-2 py-1 font-mono text-xs text-fg-muted"
-                      [title]="visit.visitorId"
+                      [title]="'Visitor ID: ' + visit.visitorId"
                       >
-                      {{ visit.visitorId }}
+                      {{ visit.visitorName || visit.visitorId }}
                     </span>
                   } @else {
                     <span class="text-xs italic text-fg-faint">
@@ -409,6 +409,20 @@
                 </td>
                 <!-- Actions -->
                 <td class="whitespace-nowrap px-5 py-4 text-right">
+                  <div class="inline-flex items-center gap-2">
+                  @if (visit.visitorId) {
+                    <button
+                      type="button"
+                      class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-accent/20 bg-accent/5 text-accent transition-colors hover:border-accent/40 hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      [attr.aria-label]="'Edit visitor name for visit #' + getDisplayId(visit)"
+                      title="Edit visitor name"
+                      (click)="openEditDialog(visit)"
+                      >
+                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4"/>
+                      </svg>
+                    </button>
+                  }
                   <button
                     type="button"
                     class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-danger/20 bg-danger/5 text-danger transition-colors hover:border-danger/40 hover:bg-danger/15 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
@@ -420,6 +434,7 @@
                       <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a2 2 0 0 0 2 1.8h7a2 2 0 0 0 2-1.8l1-12M9 7V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V7"/>
                     </svg>
                   </button>
+                  </div>
                 </td>
               </tr>
             }
@@ -541,6 +556,10 @@
               <dd class="mt-0.5 font-medium text-fg">{{ visit.timeZone || '—' }} · {{ getCountry(visit) }}</dd>
             </div>
             <div class="sm:col-span-2">
+              <dt class="text-xs text-fg-subtle">Visitor name</dt>
+              <dd class="mt-0.5 break-all font-medium text-fg">{{ visit.visitorName || '—' }}</dd>
+            </div>
+            <div class="sm:col-span-2">
               <dt class="text-xs text-fg-subtle">Visitor ID</dt>
               <dd class="mt-0.5 break-all font-mono text-xs text-fg-muted">{{ visit.visitorId || 'Anonymous' }}</dd>
             </div>
@@ -578,6 +597,84 @@
             </button>
           </div>
         </div>
+      }
+    </dialog>
+
+    <!-- Edit visitor name -->
+    <dialog
+      #editDialog
+      class="fixed inset-0 !m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-overlay/10 bg-card p-0 text-fg shadow-xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+      aria-labelledby="edit-visitor-title"
+      (close)="onEditDialogClosed()"
+      (cancel)="onEditDialogCancel($event)"
+      (click)="onEditDialogClick($event)"
+      >
+      @if (visitToEdit; as visit) {
+        <form class="p-6" (submit)="$event.preventDefault(); confirmEdit()">
+          <div class="flex items-start gap-4">
+            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/20 bg-accent/10 text-accent">
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4"/>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <h2 id="edit-visitor-title" class="text-lg font-bold text-fg">
+                Edit visitor name
+              </h2>
+              <p class="mt-1 text-sm leading-6 text-fg-subtle">
+                The new name applies to all
+                <span class="font-semibold text-fg-soft">{{ editedVisitorVisitCount }}</span>
+                {{ editedVisitorVisitCount === 1 ? 'visit' : 'visits' }} of this visitor.
+              </p>
+            </div>
+          </div>
+
+          <div class="mt-5 rounded-xl border border-overlay/10 bg-overlay/5 p-4">
+            <p class="text-xs font-semibold uppercase tracking-wider text-fg-subtle">Visitor ID</p>
+            <p class="mt-1 break-all font-mono text-xs text-fg-muted">{{ visit.visitorId }}</p>
+          </div>
+
+          <label for="visitor-name-input" class="mt-4 block text-sm font-medium text-fg">
+            Visitor name
+          </label>
+          <input
+            id="visitor-name-input"
+            type="text"
+            class="ui-input mt-1.5 w-full"
+            autocomplete="off"
+            maxlength="255"
+            [value]="editedVisitorName"
+            [disabled]="savingName"
+            (input)="onVisitorNameInput($event)"
+            />
+
+          @if (editError) {
+            <p class="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">
+              {{ editError }}
+            </p>
+          }
+
+          <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button type="button" class="ui-btn-secondary" [disabled]="savingName" (click)="closeEditDialog()">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="ui-btn-primary inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+              [disabled]="!canSaveVisitorName"
+              >
+              @if (savingName) {
+                <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.3" stroke-width="3"/>
+                  <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+                Saving…
+              } @else {
+                Save name
+              }
+            </button>
+          </div>
+        </form>
       }
     </dialog>
 

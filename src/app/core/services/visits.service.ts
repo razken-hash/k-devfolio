@@ -5,7 +5,11 @@ import { DOCUMENT } from '@angular/common';
 import { filter, catchError } from 'rxjs/operators';
 import { Observable, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { RecordVisitDto, VisitResponseDto } from '../../shared/models/visit.model';
+import {
+  RecordVisitDto,
+  UpdateVisitorNameRequest,
+  VisitResponseDto,
+} from '../../shared/models/visit.model';
 
 
 @Injectable({
@@ -18,6 +22,9 @@ export class VisitsService {
 
   private readonly apiUrl =
   `${environment.backendUrl}/analytics/visits`;
+
+  private readonly visitorsApiUrl =
+  `${environment.backendUrl}/analytics/visitors`;
   
   getVisits(): Observable<VisitResponseDto[]> {
     return this.http.get<VisitResponseDto[]>(this.apiUrl);
@@ -26,8 +33,19 @@ export class VisitsService {
   deleteVisit(id: string): Observable<void> {
     return this.http.delete<void>(`${this.apiUrl}/${encodeURIComponent(id)}`);
   }
-  
+
+  /** Sets the visitorName on every visit recorded for this visitorId. */
+  updateVisitorName(visitorId: string, visitorName: string): Observable<unknown> {
+    const body: UpdateVisitorNameRequest = { visitorName };
+
+    return this.http.patch<unknown>(
+      `${this.visitorsApiUrl}/${encodeURIComponent(visitorId)}`,
+      body,
+    );
+  }
+
   private readonly visitorStorageKey = 'kdevfolio_visitor_id';
+  private readonly visitorNameStorageKey = 'kdevfolio_visitor_name';
 
   /**
    * Visits from these time zones are not recorded
@@ -104,6 +122,7 @@ export class VisitsService {
             '[VisitsService] Visit recorded:',
             response,
           );
+          this.syncVisitorName(response, payload);
         }
       });
   }
@@ -123,8 +142,11 @@ export class VisitsService {
   private buildPayload(url: string): RecordVisitDto {
     const win = this.document.defaultView!;
 
+    const visitorId = this.getVisitorId();
+
     return {
-      visitorId: this.getVisitorId(),
+      visitorId,
+      visitorName: this.getVisitorName(visitorId),
       path: this.getPathWithoutQuery(url),
       origin: this.getOrigin(url),
       pageTitle: this.document.title,
@@ -182,11 +204,60 @@ export class VisitsService {
           this.visitorStorageKey,
           visitorId,
         );
+        // A new visitor starts with its name equal to its id.
+        win.localStorage.setItem(this.visitorNameStorageKey, visitorId);
       }
 
       return visitorId;
     } catch {
       return win.crypto.randomUUID();
+    }
+  }
+
+  /**
+   * Retrieve the stored visitor name. It starts out equal to the visitorId
+   * and is replaced by whatever name the backend holds for this visitor.
+   */
+  private getVisitorName(visitorId: string): string {
+    const win = this.document.defaultView!;
+
+    try {
+      let visitorName = win.localStorage.getItem(this.visitorNameStorageKey)?.trim();
+
+      if (!visitorName) {
+        visitorName = visitorId;
+        win.localStorage.setItem(this.visitorNameStorageKey, visitorName);
+      }
+
+      return visitorName;
+    } catch {
+      return visitorId;
+    }
+  }
+
+  /**
+   * The backend is the source of truth for the visitor name: when the saved
+   * record carries a different name than the one sent, keep the backend's
+   * name for the next visits.
+   */
+  private syncVisitorName(response: VisitResponseDto, sent: RecordVisitDto): void {
+    const savedName = response.visitorName?.trim();
+
+    if (
+      !savedName ||
+      savedName === sent.visitorName ||
+      response.visitorId !== sent.visitorId
+    ) {
+      return;
+    }
+
+    try {
+      this.document.defaultView!.localStorage.setItem(
+        this.visitorNameStorageKey,
+        savedName,
+      );
+    } catch {
+      // Storage unavailable (private mode, blocked site data): nothing to persist.
     }
   }
 

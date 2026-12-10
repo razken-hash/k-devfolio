@@ -120,6 +120,100 @@ export class VisitAnalyticsComponent {
   }
 
   // --------------------------------------------------
+  // Edit a visitor name (dialog)
+  // The name is shared by every visit of the same visitorId.
+  // --------------------------------------------------
+
+  private readonly editDialog =
+    viewChild.required<ElementRef<HTMLDialogElement>>('editDialog');
+
+  visitToEdit: VisitResponseDto | null = null;
+  editedVisitorName = '';
+  savingName = false;
+  editError: string | null = null;
+
+  /** Number of visits that will be renamed along with the selected one. */
+  get editedVisitorVisitCount(): number {
+    const visitorId = this.visitToEdit?.visitorId;
+    return visitorId
+      ? this.visits.filter((v) => v.visitorId === visitorId).length
+      : 0;
+  }
+
+  get canSaveVisitorName(): boolean {
+    const name = this.editedVisitorName.trim();
+    return !!name && name !== (this.visitToEdit?.visitorName ?? '') && !this.savingName;
+  }
+
+  openEditDialog(visit: VisitResponseDto): void {
+    if (!visit.visitorId) {
+      return;
+    }
+    this.visitToEdit = visit;
+    this.editedVisitorName = visit.visitorName ?? visit.visitorId;
+    this.editError = null;
+    this.editDialog().nativeElement.showModal();
+  }
+
+  onVisitorNameInput(event: Event): void {
+    this.editedVisitorName = (event.target as HTMLInputElement).value;
+  }
+
+  closeEditDialog(): void {
+    if (this.savingName) {
+      return;
+    }
+    this.editDialog().nativeElement.close();
+  }
+
+  onEditDialogClosed(): void {
+    this.visitToEdit = null;
+    this.editedVisitorName = '';
+    this.editError = null;
+  }
+
+  onEditDialogClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.closeEditDialog();
+    }
+  }
+
+  onEditDialogCancel(event: Event): void {
+    if (this.savingName) {
+      event.preventDefault();
+    }
+  }
+
+  confirmEdit(): void {
+    const visitorId = this.visitToEdit?.visitorId;
+    const visitorName = this.editedVisitorName.trim();
+    if (!visitorId || !this.canSaveVisitorName) {
+      return;
+    }
+
+    this.savingName = true;
+    this.editError = null;
+
+    this.visitService.updateVisitorName(visitorId, visitorName).subscribe({
+      next: () => {
+        this.visits = this.visits.map((v) =>
+          v.visitorId === visitorId ? { ...v, visitorName } : v,
+        );
+        this.savingName = false;
+        this.editDialog().nativeElement.close();
+      },
+      error: (error) => {
+        console.error('Failed to update visitor name:', error);
+        this.savingName = false;
+        this.editError =
+          error?.status === 404
+            ? 'No visits were found for this visitor.'
+            : 'The visitor name could not be updated. Please try again.';
+      },
+    });
+  }
+
+  // --------------------------------------------------
   // Summary statistics
   // --------------------------------------------------
 
